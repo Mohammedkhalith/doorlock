@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>eSSL EM Door Lock — Camera & Wi-Fi Control</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #1f2937;
+      --border: #2b3548;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --green: #10b981;
+      --green-dark: #059669;
+      --red: #ef4444;
+      --red-dark: #dc2626;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .badge.ok .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .badge.err .dot { background: var(--red); }
+    .badge.warn .dot { background: var(--amber); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 940px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px 0;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #e5e7eb;
+    }
+
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #030712;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video, canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .video-placeholder {
+      color: var(--muted);
+      font-size: 0.95rem;
+      text-align: center;
+      padding: 20px;
+      z-index: 1;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .mt-12 { margin-top: 12px; }
+
+    input, select {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 11px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--blue);
+    }
+
+    .grow { flex: 1; min-width: 150px; }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: var(--blue);
+      transition: opacity 0.15s, transform 0.05s;
+    }
+
+    button:hover { opacity: 0.92; }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-open { background: var(--green); flex: 1; padding: 13px; font-size: 1rem; }
+    .btn-open:hover { background: var(--green-dark); }
+    .btn-close { background: var(--red); flex: 1; padding: 13px; font-size: 1rem; }
+    .btn-close:hover { background: var(--red-dark); }
+    .btn-secondary { background: #374151; }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 0.83rem;
+      margin-top: 6px;
+      line-height: 1.4;
+    }
+
+    .face-list {
+      list-style: none;
+      padding: 0;
+      margin: 10px 0 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+
+    .face-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel-2);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+
+    .face-item button {
+      background: transparent;
+      color: #fca5a5;
+      padding: 4px 8px;
+      font-size: 0.82rem;
+    }
+
+    .log-box {
+      background: #030712;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      height: 160px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      color: #d1d5db;
+    }
+
+    .log-entry { margin-bottom: 4px; }
+    .log-time { color: #6b7280; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>eSSL EM Door Lock — Webcam &amp; ESP32 Wi-Fi</h1>
+      <div class="badges">
+        <span id="espBadge" class="badge warn"><span class="dot"></span><span>ESP32: Checking...</span></span>
+        <span id="doorBadge" class="badge warn"><span class="dot"></span><span>Door: Unknown</span></span>
+        <span id="limitBadge" class="badge warn"><span class="dot"></span><span>Limit: Unknown</span></span>
+        <span id="aiBadge" class="badge warn"><span class="dot"></span><span>Face AI: Loading...</span></span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div>
+        <div class="card">
+          <h2>Live Webcam &amp; Face Detection</h2>
+          <div class="video-wrap">
+            <div id="videoPlaceholder" class="video-placeholder">Click "Start Camera" to view webcam feed</div>
+            <video id="webcam" autoplay muted playsinline></video>
+            <canvas id="overlay"></canvas>
+          </div>
+          <div class="row mt-12">
+            <select id="cameraSelect" class="grow">
+              <option value="">Default Camera</option>
+            </select>
+            <button id="toggleCameraBtn" type="button">Start Camera</button>
+          </div>
+          <div id="faceHint" class="hint">Tip: Allow browser camera permission when prompted.</div>
+        </div>
+
+        <div class="card">
+          <h2>Activity Log</h2>
+          <div id="logBox" class="log-box"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>Door Control (15s Auto-Close)</h2>
+          <div class="row">
+            <button id="openDoorBtn" class="btn-open" type="button">OPEN DOOR (15s)</button>
+            <button id="closeDoorBtn" class="btn-close" type="button">CLOSE / LOCK</button>
+          </div>
+          <div class="hint">Manual control works anytime alongside physical push buttons on GPIO27 / GPIO25.</div>
+        </div>
+
+        <div class="card">
+          <h2>ESP32 Wi-Fi Connection</h2>
+          <div class="row">
+            <input id="espUrlInput" class="grow" type="text" placeholder="http://192.168.1.50 or http://doorlock.local" />
+            <button id="saveEspBtn" type="button">Save &amp; Test</button>
+          </div>
+          <div class="hint">Check ESP32 IP in Arduino Serial Monitor (115200 baud) or use <code>http://doorlock.local</code>.</div>
+        </div>
+
+        <div class="card">
+          <h2>Face Auto-Open Settings</h2>
+          <div class="toggle-row">
+            <label for="autoOpenCheck">Auto-Open Door on Face Match</label>
+            <input id="autoOpenCheck" type="checkbox" style="width:20px;height:20px;" />
+          </div>
+          <div class="row mt-12">
+            <label for="detectModeSelect">Mode:</label>
+            <select id="detectModeSelect" class="grow">
+              <option value="authorized">Authorized Faces Only (Recommended)</option>
+              <option value="any">Any Human Face</option>
+            </select>
+          </div>
+          <div class="row mt-12">
+            <label for="cooldownInput">Re-open Cooldown (sec):</label>
+            <input id="cooldownInput" type="number" min="1" max="120" value="5" style="width:90px;" />
+            <button id="saveSettingsBtn" class="btn-secondary" type="button">Save Settings</button>
+          </div>
+
+          <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+
+          <h2>Enroll Authorized Face</h2>
+          <div class="row">
+            <input id="enrollNameInput" class="grow" type="text" placeholder="Person name (e.g. Abdul)" />
+            <button id="enrollBtn" type="button">Capture &amp; Save</button>
+          </div>
+          <div class="hint">Look straight at the camera with good lighting and click "Capture &amp; Save".</div>
+          <ul id="faceList" class="face-list"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
+    const MATCH_THRESHOLD = 0.50;
+    const REQUIRED_CONSECUTIVE_HITS = 2;
+
+    const el = {
+      espBadge: document.getElementById("espBadge"),
+      doorBadge: document.getElementById("doorBadge"),
+      limitBadge: document.getElementById("limitBadge"),
+      aiBadge: document.getElementById("aiBadge"),
+      video: document.getElementById("webcam"),
+      overlay: document.getElementById("overlay"),
+      placeholder: document.getElementById("videoPlaceholder"),
+      cameraSelect: document.getElementById("cameraSelect"),
+      toggleCameraBtn: document.getElementById("toggleCameraBtn"),
+      faceHint: document.getElementById("faceHint"),
+      logBox: document.getElementById("logBox"),
+      openDoorBtn: document.getElementById("openDoorBtn"),
+      closeDoorBtn: document.getElementById("closeDoorBtn"),
+      espUrlInput: document.getElementById("espUrlInput"),
+      saveEspBtn: document.getElementById("saveEspBtn"),
+      autoOpenCheck: document.getElementById("autoOpenCheck"),
+      detectModeSelect: document.getElementById("detectModeSelect"),
+      cooldownInput: document.getElementById("cooldownInput"),
+      saveSettingsBtn: document.getElementById("saveSettingsBtn"),
+      enrollNameInput: document.getElementById("enrollNameInput"),
+      enrollBtn: document.getElementById("enrollBtn"),
+      faceList: document.getElementById("faceList"),
+    };
+
+    let config = {
+      esp32_url: "http://doorlock.local",
+      auto_open_enabled: true,
+      detect_mode: "authorized",
+      cooldown_seconds: 5,
+      faces: [],
+    };
+    let aiReady = false;
+    let faceMatcher = null;
+    let stream = null;
+    let detectTimer = null;
+    let isPollingStatus = false;
+    let doorState = { connected: false, isOpen: false, remainingSeconds: 0 };
+    let lastClosedAtMs = 0;
+    let lastAutoTriggerMs = 0;
+    let consecutiveHits = 0;
+
+    function addLog(message) {
+      const now = new Date().toLocaleTimeString();
+      const div = document.createElement("div");
+      div.className = "log-entry";
+      div.innerHTML = `<span class="log-time">[${now}]</span><span></span>`;
+      div.lastElementChild.textContent = message;
+      el.logBox.prepend(div);
+      while (el.logBox.children.length > 50) {
+        el.logBox.removeChild(el.logBox.lastChild);
+      }
+    }
+
+    function setBadge(node, cls, text) {
+      node.className = `badge ${cls}`;
+      node.lastElementChild.textContent = text;
+    }
+
+    function rebuildFaceMatcher() {
+      if (!aiReady || !window.faceapi || !config.faces.length) {
+        faceMatcher = null;
+        return;
+      }
+      const labeled = config.faces.map((f) => {
+        const desc = new Float32Array(f.descriptor);
+        return new faceapi.LabeledFaceDescriptors(f.name, [desc]);
+      });
+      faceMatcher = new faceapi.FaceMatcher(labeled, MATCH_THRESHOLD);
+    }
+
+    function renderFaces() {
+      el.faceList.innerHTML = "";
+      if (!config.faces.length) {
+        const li = document.createElement("li");
+        li.className = "hint";
+        li.textContent = "No faces enrolled yet.";
+        el.faceList.appendChild(li);
+        return;
+      }
+      config.faces.forEach((face, idx) => {
+        const li = document.createElement("li");
+        li.className = "face-item";
+        const span = document.createElement("span");
+        span.textContent = face.name;
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.textContent = "Remove";
+        delBtn.onclick = () => deleteFace(idx);
+        li.appendChild(span);
+        li.appendChild(delBtn);
+        el.faceList.appendChild(li);
+      });
+    }
+
+    async function loadConfig() {
+      const res = await fetch("/api/config");
+      config = await res.json();
+      el.espUrlInput.value = config.esp32_url || "";
+      el.autoOpenCheck.checked = Boolean(config.auto_open_enabled);
+      el.detectModeSelect.value = config.detect_mode || "authorized";
+      el.cooldownInput.value = config.cooldown_seconds || 5;
+      renderFaces();
+      rebuildFaceMatcher();
+    }
+
+    async function saveConfig(partial, msg) {
+      const res = await fetch("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(partial),
+      });
+      if (!res.ok) {
+        addLog("Failed to save settings.");
+        return;
+      }
+      config = await res.json();
+      rebuildFaceMatcher();
+      if (msg) addLog(msg);
+    }
+
+    async function deleteFace(idx) {
+      const res = await fetch(`/api/faces/${idx}`, { method: "DELETE" });
+      if (res.ok) {
+        const data = await res.json();
+        config.faces = data.faces;
+        renderFaces();
+        rebuildFaceMatcher();
+        addLog("Removed enrolled face.");
+      }
+    }
+
+    async function pollStatus() {
+      if (isPollingStatus) return;
+      isPollingStatus = true;
+      try {
+        const res = await fetch("/api/esp32/status");
+        const data = await res.json();
+        const wasOpen = doorState.isOpen;
+        doorState = data;
+
+        if (data.connected) {
+          setBadge(el.espBadge, "ok", `ESP32: Connected (${data.ip || data.esp32Url})`);
+          if (data.isOpen) {
+            setBadge(el.doorBadge, "ok", `Door: OPEN (${data.remainingSeconds}s)`);
+          } else {
+            setBadge(el.doorBadge, "err", "Door: LOCKED");
+          }
+          if (data.limitState) {
+            setBadge(el.limitBadge, data.limitPressed ? "err" : "ok", `Limit: ${data.limitState}`);
+          }
+          if (wasOpen && !data.isOpen) {
+            lastClosedAtMs = Date.now();
+            addLog("Door closed / locked (15s timer or manual close).");
+          }
+        } else {
+          setBadge(el.espBadge, "err", "ESP32: Offline / Unreachable");
+          setBadge(el.doorBadge, "warn", "Door: Unknown");
+          setBadge(el.limitBadge, "warn", "Limit: Unknown");
+        }
+      } catch (err) {
+        setBadge(el.espBadge, "err", "ESP32: Server Error");
+      } finally {
+        isPollingStatus = false;
+      }
+    }
+
+    async function sendDoorCommand(endpoint, sourceLabel) {
+      try {
+        const res = await fetch(endpoint, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok || !data.connected) {
+          addLog(`Failed (${sourceLabel}): ESP32 unreachable at ${data.esp32Url || config.esp32_url}`);
+          return;
+        }
+        addLog(`${sourceLabel} -> Door ${data.state}`);
+        await pollStatus();
+      } catch (err) {
+        addLog(`Command failed: ${err.message}`);
+      }
+    }
+
+    async function loadFaceModels() {
+      if (!window.faceapi) {
+        setBadge(el.aiBadge, "err", "Face AI: Script failed to load");
+        return;
+      }
+      try {
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+        ]);
+        aiReady = true;
+        rebuildFaceMatcher();
+        setBadge(el.aiBadge, "ok", "Face AI: Ready");
+        addLog("Face detection & recognition models loaded.");
+      } catch (err) {
+        setBadge(el.aiBadge, "err", "Face AI: Offline / Load Failed");
+        addLog("Could not load AI models (check internet). Manual controls remain active.");
+      }
+    }
+
+    async function listCameras() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter((d) => d.kind === "videoinput");
+      const current = el.cameraSelect.value;
+      el.cameraSelect.innerHTML = "";
+      if (!cams.length) {
+        el.cameraSelect.innerHTML = "<option value=''>No camera detected</option>";
+        return;
+      }
+      cams.forEach((cam, i) => {
+        const opt = document.createElement("option");
+        opt.value = cam.deviceId;
+        opt.textContent = cam.label || `Camera ${i + 1}`;
+        el.cameraSelect.appendChild(opt);
+      });
+      if (current) el.cameraSelect.value = current;
+    }
+
+    function stopCamera() {
+      if (detectTimer) {
+        clearTimeout(detectTimer);
+        detectTimer = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      el.video.srcObject = null;
+      el.placeholder.style.display = "block";
+      const ctx = el.overlay.getContext("2d");
+      ctx.clearRect(0, 0, el.overlay.width, el.overlay.height);
+      el.toggleCameraBtn.textContent = "Start Camera";
+      addLog("Camera stopped.");
+    }
+
+    async function startCamera() {
+      stopCamera();
+      const deviceId = el.cameraSelect.value;
+      const constraints = {
+        video: deviceId ? { deviceId: { exact: deviceId }, width: 640, height: 480 } : { width: 640, height: 480 },
+        audio: false,
+      };
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+        el.video.srcObject = stream;
+        await el.video.play();
+        el.placeholder.style.display = "none";
+        el.toggleCameraBtn.textContent = "Stop Camera";
+        await listCameras();
+        addLog("Webcam started.");
+        runDetectionLoop();
+      } catch (err) {
+        addLog(`Camera error: ${err.message}`);
+      }
+    }
+
+    function drawBox(ctx, box, color, label) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(box.x, box.y, box.width, box.height);
+
+      ctx.font = "bold 14px system-ui, sans-serif";
+      const textWidth = ctx.measureText(label).width + 12;
+      const labelY = box.y > 24 ? box.y - 24 : box.y;
+      ctx.fillStyle = color;
+      ctx.fillRect(box.x, labelY, textWidth, 24);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(label, box.x + 6, labelY + 17);
+    }
+
+    async function runDetectionLoop() {
+      if (!stream || el.video.readyState < 2) {
+        detectTimer = setTimeout(runDetectionLoop, 300);
+        return;
+      }
+
+      const w = el.video.videoWidth || 640;
+      const h = el.video.videoHeight || 480;
+      if (el.overlay.width !== w || el.overlay.height !== h) {
+        el.overlay.width = w;
+        el.overlay.height = h;
+        el.video.parentElement.style.aspectRatio = `${w} / ${h}`;
+      }
+
+      const ctx = el.overlay.getContext("2d");
+      ctx.clearRect(0, 0, w, h);
+
+      if (aiReady && window.faceapi) {
+        const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.55 });
+        let matchedName = null;
+
+        if (config.detect_mode === "authorized") {
+          const results = await faceapi
+            .detectAllFaces(el.video, opts)
+            .withFaceLandmarks()
+            .withFaceDescriptors();
+
+          results.forEach((res) => {
+            const box = res.detection.box;
+            if (faceMatcher) {
+              const best = faceMatcher.findBestMatch(res.descriptor);
+              if (best.label !== "unknown") {
+                const conf = Math.max(0, Math.round((1 - best.distance) * 100));
+                drawBox(ctx, box, "#10b981", `${best.label} (${conf}%)`);
+                matchedName = best.label;
+              } else {
+                drawBox(ctx, box, "#ef4444", "Unknown Face");
+              }
+            } else {
+              drawBox(ctx, box, "#f59e0b", "Enroll a face first");
+            }
+          });
+        } else {
+          const detections = await faceapi.detectAllFaces(el.video, opts);
+          detections.forEach((det) => {
+            const pct = Math.round(det.score * 100);
+            drawBox(ctx, det.box, "#10b981", `Face (${pct}%)`);
+            matchedName = "Detected Face";
+          });
+        }
+
+        if (matchedName) {
+          consecutiveHits += 1;
+          const now = Date.now();
+          const cooldownMs = (config.cooldown_seconds || 5) * 1000;
+          const canTrigger =
+            config.auto_open_enabled &&
+            doorState.connected &&
+            !doorState.isOpen &&
+            consecutiveHits >= REQUIRED_CONSECUTIVE_HITS &&
+            (now - lastClosedAtMs) >= cooldownMs &&
+            (now - lastAutoTriggerMs) >= 3000;
+
+          if (canTrigger) {
+            lastAutoTriggerMs = now;
+            consecutiveHits = 0;
+            await sendDoorCommand("/api/esp32/open", `FACE (${matchedName})`);
+          }
+        } else {
+          consecutiveHits = 0;
+        }
+      }
+
+      detectTimer = setTimeout(runDetectionLoop, 250);
+    }
+
+    el.toggleCameraBtn.onclick = () => (stream ? stopCamera() : startCamera());
+    el.cameraSelect.onchange = () => { if (stream) startCamera(); };
+
+    el.openDoorBtn.onclick = () => sendDoorCommand("/api/esp32/open", "WEB BUTTON");
+    el.closeDoorBtn.onclick = () => sendDoorCommand("/api/esp32/close", "WEB BUTTON");
+
+    el.saveEspBtn.onclick = async () => {
+      await saveConfig({ esp32_url: el.espUrlInput.value }, "ESP32 URL saved.");
+      await pollStatus();
+    };
+
+    el.saveSettingsBtn.onclick = async () => {
+      await saveConfig(
+        {
+          auto_open_enabled: el.autoOpenCheck.checked,
+          detect_mode: el.detectModeSelect.value,
+          cooldown_seconds: Number(el.cooldownInput.value) || 5,
+        },
+        "Face auto-open settings saved."
+      );
+    };
+
+    el.autoOpenCheck.onchange = () => el.saveSettingsBtn.click();
+    el.detectModeSelect.onchange = () => el.saveSettingsBtn.click();
+
+    el.enrollBtn.onclick = async () => {
+      const name = el.enrollNameInput.value.trim();
+      if (!name) {
+        addLog("Enter a name before enrolling a face.");
+        return;
+      }
+      if (!stream || !aiReady) {
+        addLog("Start camera and wait for Face AI Ready before enrolling.");
+        return;
+      }
+      const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.55 });
+      const detection = await faceapi
+        .detectSingleFace(el.video, opts)
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+
+      if (!detection) {
+        addLog("No clear face detected in frame. Look at the camera and try again.");
+        return;
+      }
+      const res = await fetch("/api/faces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, descriptor: Array.from(detection.descriptor) }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        config.faces = data.faces;
+        el.enrollNameInput.value = "";
+        renderFaces();
+        rebuildFaceMatcher();
+        addLog(`Enrolled authorized face: ${name}`);
+      } else {
+        addLog("Failed to save face.");
+      }
+    };
+
+    (async function init() {
+      await loadConfig();
+      await listCameras();
+      await pollStatus();
+      setInterval(pollStatus, 1000);
+      loadFaceModels();
+    })();
+  </script>
+</body>
+</html>
